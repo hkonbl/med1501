@@ -1,0 +1,488 @@
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  #app { width: 100%; font-family: var(--font-sans); background: transparent; }
+  #legend { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-bottom: 0.5px solid var(--color-border-tertiary); }
+  .leg { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--color-text-secondary); }
+  .leg-dot { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+  #toolbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 0.5px solid var(--color-border-tertiary); }
+  .filter-btn { font-size: 11px; padding: 3px 10px; border-radius: 20px; border: 0.5px solid var(--color-border-secondary); background: transparent; cursor: pointer; color: var(--color-text-secondary); transition: all .15s; }
+  .filter-btn.active { background: var(--color-background-info); color: var(--color-text-info); border-color: transparent; }
+  #canvas-wrap { overflow: hidden; position: relative; width: 100%; height: 560px; background: var(--color-background-secondary); border-radius: 0 0 8px 8px; cursor: grab; }
+  #canvas-wrap.dragging { cursor: grabbing; }
+  #svg-canvas { transform-origin: 0 0; transition: none; }
+  .node-g { cursor: pointer; }
+  .node-rect { transition: filter .12s; }
+  .node-g:hover .node-rect { filter: brightness(1.07); }
+  #tooltip { position: absolute; bottom: 12px; left: 12px; right: 12px; background: var(--color-background-primary); border: 0.5px solid var(--color-border-secondary); border-radius: 8px; padding: 12px 14px; font-size: 12px; color: var(--color-text-primary); pointer-events: none; z-index: 10; max-width: 420px; display: none; box-shadow: none; }
+  #tooltip h4 { font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+  #tooltip .def { color: var(--color-text-secondary); margin-bottom: 5px; line-height: 1.5; }
+  #tooltip .acts { font-size: 11px; margin-top: 4px; }
+  #tooltip .acts span { display: inline-block; border-radius: 4px; padding: 1px 7px; margin: 2px 2px 0 0; font-size: 10px; }
+  .act-pill { background: var(--color-background-success); color: var(--color-text-success); }
+  .inh-pill { background: var(--color-background-danger); color: var(--color-text-danger); }
+  .out-pill { background: var(--color-background-info); color: var(--color-text-info); }
+  #zoom-btns { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 5; }
+  #zoom-btns button { width: 28px; height: 28px; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); border-radius: 6px; cursor: pointer; font-size: 16px; color: var(--color-text-primary); display: flex; align-items: center; justify-content: center; }
+  .pathway-label { font-size: 9px; fill: var(--color-text-tertiary); font-family: var(--font-sans); }
+  .cross-marker { stroke-width: 2; stroke-dasharray: 3 2; opacity: .7; }
+  .edge-label { font-size: 8px; fill: var(--color-text-secondary); font-family: var(--font-sans); }
+  .dim { opacity: 0.15; }
+</style>
+
+<h2 class="sr-only" style="position:absolute;left:-9999px">Interaktivt signaltransduksjonskart for cellebiologi med RTK, GPCR, MAPK, PI3K, og cellesyklus-signalveier</h2>
+
+<div id="app">
+  <div id="legend">
+    <div class="leg"><div class="leg-dot" style="background:#5B8FDE"></div>Reseptorer</div>
+    <div class="leg"><div class="leg-dot" style="background:#D4A017"></div>Second messengers</div>
+    <div class="leg"><div class="leg-dot" style="background:#3A9E6F"></div>Kinasar</div>
+    <div class="leg"><div class="leg-dot" style="background:#C056A8"></div>Transkripsjonsfaktorer</div>
+    <div class="leg"><div class="leg-dot" style="background:#E05C5C"></div>Cellesyklus/apoptose</div>
+    <div class="leg"><div class="leg-dot" style="background:#6B7A8D"></div>G-protein / adapter</div>
+    <div class="leg" style="margin-left:8px;"><svg width="24" height="12"><line x1="0" y1="6" x2="18" y2="6" stroke="#3A9E6F" stroke-width="1.5" marker-end="url(#arr-leg)"/><defs><marker id="arr-leg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="#3A9E6F" stroke-width="2"/></marker></defs></svg> Aktivering</div>
+    <div class="leg"><svg width="24" height="12"><line x1="0" y1="6" x2="16" y2="6" stroke="#E05C5C" stroke-width="1.5" stroke-dasharray="3 2"/><line x1="16" y1="3" x2="16" y2="9" stroke="#E05C5C" stroke-width="2"/></svg> Inhibisjon</div>
+    <div class="leg"><svg width="24" height="12"><line x1="0" y1="6" x2="16" y2="6" stroke="#D4A017" stroke-width="1.5" stroke-dasharray="4 2"/><circle cx="20" cy="6" r="3" fill="#D4A017"/></svg> Fosforylering</div>
+  </div>
+  <div id="toolbar">
+    <span style="font-size:11px;color:var(--color-text-secondary);margin-right:4px;align-self:center">Vis:</span>
+    <button class="filter-btn active" data-filter="all">Alle</button>
+    <button class="filter-btn" data-filter="rtk">RTK / MAPK</button>
+    <button class="filter-btn" data-filter="gpcr">GPCR</button>
+    <button class="filter-btn" data-filter="pi3k">PI3K / Akt</button>
+    <button class="filter-btn" data-filter="cell">Cellesyklus</button>
+    <button class="filter-btn" data-filter="apop">Apoptose</button>
+  </div>
+  <div id="canvas-wrap">
+    <div id="zoom-btns">
+      <button onclick="zoom(1.2)">+</button>
+      <button onclick="zoom(0.83)">−</button>
+      <button onclick="resetView()">↺</button>
+    </div>
+    <svg id="svg-canvas" width="1100" height="900" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+        <marker id="arr-inh" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+          <line x1="8" y1="1" x2="8" y2="9" stroke="context-stroke" stroke-width="2"/>
+        </marker>
+        <marker id="arr-phos" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+          <circle cx="6" cy="5" r="3" fill="context-stroke"/>
+        </marker>
+      </defs>
+
+      <!-- Pathway background zones -->
+      <rect x="20" y="20" width="320" height="860" rx="12" fill="#3A9E6F" fill-opacity="0.04" stroke="#3A9E6F" stroke-width="0.5" stroke-opacity="0.25" stroke-dasharray="5 3"/>
+      <text x="30" y="38" class="pathway-label">RTK / MAPK / PI3K</text>
+      <rect x="350" y="20" width="310" height="860" rx="12" fill="#5B8FDE" fill-opacity="0.04" stroke="#5B8FDE" stroke-width="0.5" stroke-opacity="0.25" stroke-dasharray="5 3"/>
+      <text x="360" y="38" class="pathway-label">GPCR / Second messengers</text>
+      <rect x="670" y="20" width="410" height="860" rx="12" fill="#C056A8" fill-opacity="0.04" stroke="#C056A8" stroke-width="0.5" stroke-opacity="0.25" stroke-dasharray="5 3"/>
+      <text x="680" y="38" class="pathway-label">Kjerne / Cellesyklus / Apoptose</text>
+
+      <!-- Outcome banners -->
+      <rect x="30" y="830" width="140" height="22" rx="4" fill="#3A9E6F" fill-opacity="0.15"/>
+      <text x="100" y="845" text-anchor="middle" class="pathway-label" style="fill:#3A9E6F;font-weight:500">Proliferasjon</text>
+      <rect x="180" y="830" width="140" height="22" rx="4" fill="#5B8FDE" fill-opacity="0.15"/>
+      <text x="250" y="845" text-anchor="middle" class="pathway-label" style="fill:#5B8FDE;font-weight:500">Overlevelse / Metabolisme</text>
+      <rect x="680" y="830" width="120" height="22" rx="4" fill="#E05C5C" fill-opacity="0.15"/>
+      <text x="740" y="845" text-anchor="middle" class="pathway-label" style="fill:#E05C5C;font-weight:500">Apoptose</text>
+      <rect x="810" y="830" width="120" height="22" rx="4" fill="#C056A8" fill-opacity="0.15"/>
+      <text x="870" y="845" text-anchor="middle" class="pathway-label" style="fill:#C056A8;font-weight:500">Cellesyklus</text>
+
+      <!-- === NODES === will be drawn via JS -->
+      <g id="nodes-layer"></g>
+      <g id="edges-layer"></g>
+    </svg>
+    <div id="tooltip"></div>
+  </div>
+</div>
+
+<script>
+const COLORS = {
+  receptor: '#5B8FDE',
+  second: '#D4A017',
+  kinase: '#3A9E6F',
+  tf: '#C056A8',
+  cell: '#E05C5C',
+  gprotein: '#6B7A8D',
+};
+
+const nodes = [
+  // Receptors
+  { id:'RTK', x:80, y:70, w:110, h:38, type:'receptor', label:'RTK', sub:'Tyrosinkinase-reseptor',
+    def:'Receptor tyrosine kinase — transmembranreseptor som autofosforyleres ved ligandbinding.',
+    fn:'Aktiverer Ras, PI3K og PLC ved dimerisering og fosforylering av intracellulære domener.',
+    activates:['Ras','PI3K','PLCγ'], inhibits:[], pathway:['rtk','pi3k'] },
+  { id:'GPCR', x:400, y:70, w:110, h:38, type:'receptor', label:'GPCR', sub:'G-protein-koplet reseptor',
+    def:'G-protein-coupled receptor — 7-transmembran reseptor som aktiverer heterotrimere G-proteiner.',
+    fn:'Katalyserer GDP→GTP-bytte på Gα, som deretter frigjøres og aktiverer effektorer.',
+    activates:['Gs','Gi','Gq'], inhibits:[], pathway:['gpcr'] },
+
+  // G-proteins
+  { id:'Gs', x:360, y:175, w:70, h:34, type:'gprotein', label:'Gαs',sub:'Stimulatorisk',
+    def:'Stimulatorisk Gα-subenhet. Aktiverer adenylyl cyclase.',
+    fn:'Stimulerer AC → ↑cAMP → PKA-aktivering.',
+    activates:['AC','cAMP'], inhibits:[], pathway:['gpcr'] },
+  { id:'Gi', x:440, y:175, w:70, h:34, type:'gprotein', label:'Gαi', sub:'Inhibitorisk',
+    def:'Inhibitorisk Gα-subenhet. Hemmer adenylyl cyclase.',
+    fn:'Hemmer AC → ↓cAMP. Modulerer ionekanaler.',
+    activates:[], inhibits:['AC'], pathway:['gpcr'] },
+  { id:'Gq', x:522, y:175, w:70, h:34, type:'gprotein', label:'Gαq', sub:'Fosfolipase C',
+    def:'Gαq aktiverer PLCβ, som kløyver PIP2 til IP3 og DAG.',
+    fn:'PLC-aktivering → IP3 → Ca²⁺ og DAG → PKC.',
+    activates:['PLC'], inhibits:[], pathway:['gpcr'] },
+
+  // RTK pathway
+  { id:'Ras', x:80, y:175, w:90, h:38, type:'kinase', label:'Ras', sub:'GTPase',
+    def:'Ras er et lite GTP-bindende protein (GTPase). Aktiv i GTP-bundet form.',
+    fn:'Aktiverer Raf-kinasen. Mutert Ras er vanlig i kreft (konstitutivt aktiv).',
+    activates:['Raf'], inhibits:[], pathway:['rtk'] },
+  { id:'Raf', x:80, y:270, w:90, h:38, type:'kinase', label:'Raf', sub:'MAP3K',
+    def:'Raf (BRAF/CRAF) er en serin/treonin-kinase og den første kinasen i MAPK-kaskaden.',
+    fn:'Fosforylerer og aktiverer MEK. Kritisk onkogen — BRAF V600E mutasjon i melanom.',
+    activates:['MEK'], inhibits:[], pathway:['rtk'] },
+  { id:'MEK', x:80, y:355, w:90, h:38, type:'kinase', label:'MEK', sub:'MAP2K',
+    def:'MEK (MAP2K1/2) er en dual-spesifisitet kinase som fosforylerer ERK på Thr og Tyr.',
+    fn:'Eneste kjente substrat er ERK. Viktig terapeutisk mål (MEK-hemmere).',
+    activates:['ERK'], inhibits:[], pathway:['rtk'] },
+  { id:'ERK', x:80, y:445, w:90, h:38, type:'kinase', label:'MAPK/ERK', sub:'MAP K',
+    def:'ERK1/2 (extracellular signal-regulated kinase) er den sentrale kinasen i MAPK-kaskaden.',
+    fn:'Fosforylerer 200+ substrater inkl. transkripsjonsfaktorer (Elk1, c-Fos, c-Myc). Translokerer til kjernen.',
+    activates:['Elk1','p53'], inhibits:[], pathway:['rtk','cell'] },
+
+  // PI3K pathway
+  { id:'PI3K', x:195, y:175, w:90, h:38, type:'kinase', label:'PI3K', sub:'Fosfoinositid-3K',
+    def:'PI3-kinase fosforylerer PIP2 til PIP3 i plasmamembranen.',
+    fn:'Rekrutterer PDK1 og Akt til membranen via PIP3. Aktiveres av RTK og Ras.',
+    activates:['Akt'], inhibits:[], pathway:['rtk','pi3k'] },
+  { id:'Akt', x:195, y:270, w:90, h:38, type:'kinase', label:'Akt/PKB', sub:'Serin/Treonin K',
+    def:'Akt (PKB) er en sentral overlevelseskinase aktivert av PI3K/PIP3.',
+    fn:'Hemmer apoptose (BAD, kaspaser), stimulerer proteinsyntese (mTOR), glukoseopptak. Anti-apoptotisk.',
+    activates:['mTOR'], inhibits:['BAD','Casp9'], pathway:['pi3k','cell'] },
+
+  // GPCR downstream
+  { id:'AC', x:360, y:270, w:100, h:38, type:'kinase', label:'Adenylyl cyclase', sub:'cAMP-produksjon',
+    def:'Membranenzym som omdanner ATP til cyklisk AMP (cAMP) ved Gαs-stimulering.',
+    fn:'Produserer second messenger cAMP. Hemmes av Gαi.',
+    activates:['cAMP'], inhibits:[], pathway:['gpcr'] },
+  { id:'cAMP', x:360, y:360, w:90, h:38, type:'second', label:'cAMP', sub:'Second messenger',
+    def:'Syklisk AMP er en intracellulær second messenger laget fra ATP av adenylyl cyclase.',
+    fn:'Aktiverer PKA. Viktig i hormonrespons (adrenalin, glukagon, TSH).',
+    activates:['PKA'], inhibits:[], pathway:['gpcr'] },
+  { id:'PKA', x:360, y:450, w:90, h:38, type:'kinase', label:'PKA', sub:'cAMP-avhengig K',
+    def:'Protein kinase A — aktiveres av cAMP ved dissosiesjon av regulatoriske subenheter.',
+    fn:'Fosforylerer CREB (genregulering), glykogen fosforylase, hormonsensitiv lipase m.fl.',
+    activates:['CREB'], inhibits:[], pathway:['gpcr','cell'] },
+
+  { id:'PLC', x:520, y:270, w:90, h:38, type:'kinase', label:'PLC', sub:'Fosfolipase C',
+    def:'Fosfolipase C kløyver PIP2 til IP3 og DAG ved aktivering av Gαq eller PLCγ fra RTK.',
+    fn:'Genererer to second messengers: IP3 og DAG.',
+    activates:['IP3','DAG'], inhibits:[], pathway:['gpcr','rtk'] },
+  { id:'PIP2', x:620, y:270, w:80, h:38, type:'second', label:'PIP2', sub:'Membranfosfolipid',
+    def:'Fosfatidylinositol-4,5-bisfosfat. Substrat for PLC og PI3K i plasmamembranen.',
+    fn:'Kløyes av PLC til IP3+DAG. Fosforyleres av PI3K til PIP3.',
+    activates:['PLC','PI3K'], inhibits:[], pathway:['gpcr','pi3k'] },
+  { id:'IP3', x:490, y:365, w:80, h:38, type:'second', label:'IP3', sub:'Inositol-1,4,5-P3',
+    def:'Inositol-1,4,5-trisfosfat er en vannløselig second messenger som frigjør Ca²⁺ fra ER.',
+    fn:'Binder IP3-reseptor i ER-membranen → Ca²⁺-frigjøring til cytoplasma.',
+    activates:['Ca2'], inhibits:[], pathway:['gpcr'] },
+  { id:'DAG', x:610, y:365, w:80, h:38, type:'second', label:'DAG', sub:'Diacylglycerol',
+    def:'Diacylglycerol er en lipidbundet second messenger som forblir i plasmamembranen.',
+    fn:'Rekrutterer og aktiverer PKC ved membranene sammen med Ca²⁺.',
+    activates:['PKC'], inhibits:[], pathway:['gpcr'] },
+  { id:'Ca2', x:490, y:455, w:80, h:38, type:'second', label:'Ca²⁺', sub:'Kalsiumion',
+    def:'Kalsiumioner er universelle second messengers frigjort fra ER via IP3 eller ekstracellulært.',
+    fn:'Aktiverer PKC, calmodulin, CaM kinase II, eksocytose. Trigger for apoptose ved høye nivåer.',
+    activates:['PKC','CaM'], inhibits:[], pathway:['gpcr'] },
+  { id:'PKC', x:560, y:455, w:90, h:38, type:'kinase', label:'PKC', sub:'Protein kinase C',
+    def:'PKC er en familie av serin/treonin-kinasar aktivert av DAG og Ca²⁺.',
+    fn:'Aktiverer NF-κB, Raf, og transkripsjonsfaktorer. Fremmer vekst og differensiering.',
+    activates:['NF-kB','Raf'], inhibits:[], pathway:['gpcr','rtk'] },
+
+  // Nuclear / TF
+  { id:'CREB', x:360, y:560, w:90, h:38, type:'tf', label:'CREB', sub:'Transkripsjonsfaktor',
+    def:'cAMP response element-binding protein. Aktiveres av PKA-mediert fosforylering (Ser133).',
+    fn:'Aktiverer gener for overlevelse, hukommelse (CRE-elementer). Viktig i nevroner.',
+    activates:['Target genes'], inhibits:[], pathway:['gpcr','cell'] },
+  { id:'Elk1', x:80, y:545, w:90, h:38, type:'tf', label:'Elk-1 / c-Fos', sub:'Transkripsjonsfaktor',
+    def:'Elk-1 og c-Fos aktiveres av ERK-fosforylering. Inngår i AP-1 komplekset.',
+    fn:'Stimulerer celledeling, c-Fos er proto-onkogen. Viktig i proliferasjon.',
+    activates:['Cyclin D'], inhibits:[], pathway:['rtk','cell'] },
+  { id:'NF-kB', x:610, y:545, w:90, h:38, type:'tf', label:'NF-κB', sub:'Transkripsjonsfaktor',
+    def:'Nuclear factor kappa B aktiveres av PKC, TNF, IL-1. Translokerer til kjernen.',
+    fn:'Aktiverer overlevelsesgen, inflammasjonsgener. Anti-apoptotisk.',
+    activates:['Bcl2','IAP'], inhibits:[], pathway:['gpcr','cell'] },
+
+  // Cell cycle
+  { id:'p53', x:700, y:175, w:80, h:38, type:'cell', label:'p53', sub:'Tumorsuppressor',
+    def:'p53 er den viktigste tumorsuppressoren. Aktiveres ved DNA-skade, hypoksi, onkogenaktivering.',
+    fn:'Induserer vekststopp (p21→CDK-hemning) eller apoptose (PUMA, NOXA, BAX). Mutert i >50% av kreft.',
+    activates:['p21','PUMA','BAX'], inhibits:['Cyclin D'], pathway:['cell','apop'] },
+  { id:'Rb', x:820, y:175, w:80, h:38, type:'cell', label:'Rb', sub:'Retinoblastoma prot.',
+    def:'Retinoblastoma-proteinet er en tumorsuppressor som hemmer E2F-transkripsjonsfaktorer i G1.',
+    fn:'Umodifisert Rb binder E2F → G1-arrest. Fosforylering av CDK4/6-Cyclin D frigjør E2F.',
+    activates:[], inhibits:['E2F'], pathway:['cell'] },
+  { id:'E2F', x:940, y:175, w:80, h:38, type:'cell', label:'E2F', sub:'Transkripsjonsfaktor',
+    def:'E2F-familien av transkripsjonsfaktorer aktiverer S-fase-gener ved frigjøring fra Rb.',
+    fn:'Aktiverer gener for DNA-replikasjon (DNA-Pol, tymidylatsyntase), S-fase-sykliner.',
+    activates:['CyclinE','DNA replikasjon'], inhibits:[], pathway:['cell'] },
+  { id:'CyclinD', x:700, y:275, w:100, h:38, type:'cell', label:'Cyclin D / CDK4,6', sub:'G1-syklus',
+    def:'Cyclin D-CDK4/6-kompleks er G1-fasen syklinkomplex indusert av vekstfaktorer.',
+    fn:'Fosforylerer Rb → E2F-frigjøring → G1→S-overgang. Overuttrykkes i mange krefttyper.',
+    activates:['Rb→E2F'], inhibits:['Rb'], pathway:['cell'] },
+  { id:'p21', x:830, y:275, w:100, h:38, type:'cell', label:'p21 / p27', sub:'CDK-inhibitor',
+    def:'p21 (CDKN1A) er en CDK-inhibitor indusert av p53 og differensieringssignaler.',
+    fn:'Hemmer Cyclin/CDK-komplekser → G1-arrest. Gir tid til DNA-reparasjon.',
+    activates:[], inhibits:['CyclinD'], pathway:['cell'] },
+  { id:'CyclinE', x:960, y:275, w:100, h:38, type:'cell', label:'Cyclin E / CDK2', sub:'G1/S-overgang',
+    def:'Cyclin E-CDK2 driver G1→S-overgangen og initierer DNA-replikasjon.',
+    fn:'Fullstendig fosforylerer Rb, aktiverer replikasjons-opprinnelse.',
+    activates:['DNA replikasjon'], inhibits:['Rb'], pathway:['cell'] },
+  { id:'mTOR', x:195, y:365, w:90, h:38, type:'kinase', label:'mTOR', sub:'Vekst/metabolisme',
+    def:'mTOR (mechanistic target of rapamycin) integrerer næringsstoff- og vekstsignaler.',
+    fn:'Stimulerer proteinsyntese (S6K, 4EBP1), lipidsyntese og cellevekst. Metabolsk respons.',
+    activates:['Proteinsyntese','S6K'], inhibits:[], pathway:['pi3k'] },
+
+  // Apoptosis
+  { id:'BAX', x:700, y:370, w:80, h:38, type:'cell', label:'BAX / PUMA', sub:'Pro-apoptotisk',
+    def:'BAX og PUMA er pro-apoptotiske Bcl-2-familien proteiner indusert av p53.',
+    fn:'Destabiliserer mitokondrisk membran → cytokrom c-frigjøring → apoptosom.',
+    activates:['Casp9','CytC'], inhibits:['Bcl2'], pathway:['apop'] },
+  { id:'Bcl2', x:820, y:370, w:90, h:38, type:'cell', label:'Bcl-2 / Bcl-xL', sub:'Anti-apoptotisk',
+    def:'Bcl-2 og Bcl-xL er anti-apoptotiske proteiner som stabiliserer mitokondriemembranen.',
+    fn:'Hemmer BAX/BAK → forhindrer cytokrom c-frigjøring. Overuttrykkes i mange krefttyper.',
+    activates:[], inhibits:['BAX'], pathway:['apop','cell'] },
+  { id:'BAD', x:195, y:455, w:80, h:38, type:'cell', label:'BAD', sub:'Pro-apoptotisk',
+    def:'BAD er et pro-apoptotisk BH3-only protein hemmet av Akt-fosforylering.',
+    fn:'Umodifisert BAD hemmer Bcl-2/Bcl-xL. Akt-fosforylering → 14-3-3 binding → inaktivering.',
+    activates:['BAX'], inhibits:['Bcl2'], pathway:['apop','pi3k'] },
+  { id:'Casp9', x:700, y:470, w:90, h:38, type:'cell', label:'Kaspase-9', sub:'Initiator kaspase',
+    def:'Kaspase-9 er initiator-kaspase i den indre (mitokondrielle) apoptosevei.',
+    fn:'Aktiveres i apoptosomet (cytokrom c + Apaf-1). Aktiverer effektorkaspaser (kaspase-3).',
+    activates:['Casp3'], inhibits:[], pathway:['apop'] },
+  { id:'Casp3', x:820, y:470, w:90, h:38, type:'cell', label:'Kaspase-3', sub:'Effektor kaspase',
+    def:'Kaspase-3 er sentral effektor-kaspase som utfører apoptosen.',
+    fn:'Kløyver PARP, lamin, cytoskelettproteiner. Aktiverer CAD (DNA-fragmentering). Irreversibel celledød.',
+    activates:['Apoptose'], inhibits:[], pathway:['apop'] },
+];
+
+// Edges: [from, to, type: 'act'|'inh'|'phos', pathway]
+const edges = [
+  ['RTK','Ras','phos',['rtk']],
+  ['RTK','PI3K','act',['rtk','pi3k']],
+  ['RTK','PLC','act',['rtk','gpcr']],
+  ['GPCR','Gs','act',['gpcr']],
+  ['GPCR','Gi','act',['gpcr']],
+  ['GPCR','Gq','act',['gpcr']],
+  ['Gs','AC','act',['gpcr']],
+  ['Gi','AC','inh',['gpcr']],
+  ['Gq','PLC','act',['gpcr']],
+  ['PIP2','PLC','act',['gpcr']],
+  ['Ras','Raf','act',['rtk']],
+  ['Ras','PI3K','act',['rtk','pi3k']],
+  ['Raf','MEK','phos',['rtk']],
+  ['MEK','ERK','phos',['rtk']],
+  ['ERK','Elk1','phos',['rtk','cell']],
+  ['ERK','p53','act',['rtk','cell']],
+  ['PI3K','Akt','phos',['pi3k']],
+  ['Akt','mTOR','act',['pi3k']],
+  ['Akt','BAD','inh',['pi3k','apop']],
+  ['Akt','Casp9','inh',['pi3k','apop']],
+  ['AC','cAMP','act',['gpcr']],
+  ['cAMP','PKA','act',['gpcr']],
+  ['PKA','CREB','phos',['gpcr']],
+  ['PLC','IP3','act',['gpcr']],
+  ['PLC','DAG','act',['gpcr']],
+  ['IP3','Ca2','act',['gpcr']],
+  ['DAG','PKC','act',['gpcr']],
+  ['Ca2','PKC','act',['gpcr']],
+  ['PKC','NF-kB','act',['gpcr']],
+  ['PKC','Raf','act',['rtk','gpcr']],
+  ['p53','BAX','act',['cell','apop']],
+  ['p53','p21','act',['cell']],
+  ['p21','CyclinD','inh',['cell']],
+  ['Rb','E2F','inh',['cell']],
+  ['CyclinD','Rb','inh',['cell']],
+  ['E2F','CyclinE','act',['cell']],
+  ['Elk1','CyclinD','act',['rtk','cell']],
+  ['BAX','Casp9','act',['apop']],
+  ['BAX','Bcl2','inh',['apop']],
+  ['Bcl2','BAX','inh',['apop']],
+  ['Casp9','Casp3','act',['apop']],
+  ['BAD','Bcl2','inh',['apop']],
+  ['NF-kB','Bcl2','act',['cell','apop']],
+];
+
+const edgeColors = { act:'#3A9E6F', inh:'#E05C5C', phos:'#D4A017' };
+
+function getCenter(n){ return {x: n.x+n.w/2, y: n.y+n.h/2}; }
+function getEdge(n,tx,ty){
+  const cx=n.x+n.w/2, cy=n.y+n.h/2;
+  const dx=tx-cx, dy=ty-cy;
+  const sx=n.w/2, sy=n.h/2;
+  const t=Math.min(Math.abs(sx/dx||1e9), Math.abs(sy/dy||1e9));
+  return {x:cx+dx*t, y:cy+dy*t};
+}
+
+const nodeMap = {};
+nodes.forEach(n=>nodeMap[n.id]=n);
+
+const svgNS='http://www.w3.org/2000/svg';
+const nodesLayer=document.getElementById('nodes-layer');
+const edgesLayer=document.getElementById('edges-layer');
+
+// Draw edges
+edges.forEach(([from,to,type,pw])=>{
+  const a=nodeMap[from], b=nodeMap[to];
+  if(!a||!b) return;
+  const ac=getCenter(a), bc=getCenter(b);
+  const ae=getEdge(a,bc.x,bc.y), be=getEdge(b,ac.x,ac.y);
+  const path=document.createElementNS(svgNS,'path');
+  const mx=(ae.x+be.x)/2, my=(ae.y+be.y)/2;
+  const cx=mx+(ae.y-be.y)*0.15, cy=my-(ae.x-be.x)*0.15;
+  path.setAttribute('d',`M${ae.x},${ae.y} Q${cx},${cy} ${be.x},${be.y}`);
+  path.setAttribute('fill','none');
+  path.setAttribute('stroke', edgeColors[type]);
+  path.setAttribute('stroke-width','1.3');
+  path.setAttribute('stroke-opacity','0.75');
+  if(type==='inh') path.setAttribute('stroke-dasharray','4 2');
+  if(type==='phos') path.setAttribute('stroke-dasharray','5 2');
+  const mId = type==='inh' ? 'arr-inh' : (type==='phos'?'arr-phos':'arr');
+  path.setAttribute('marker-end',`url(#${mId})`);
+  path.dataset.pathway = pw.join(' ');
+  path.classList.add('edge');
+  edgesLayer.appendChild(path);
+});
+
+// Draw nodes
+nodes.forEach(n=>{
+  const g=document.createElementNS(svgNS,'g');
+  g.classList.add('node-g');
+  g.dataset.id=n.id;
+  g.dataset.pathway = n.pathway.join(' ');
+
+  const rect=document.createElementNS(svgNS,'rect');
+  rect.setAttribute('x',n.x); rect.setAttribute('y',n.y);
+  rect.setAttribute('width',n.w); rect.setAttribute('height',n.h);
+  rect.setAttribute('rx','7');
+  rect.setAttribute('fill', COLORS[n.type]+'26');
+  rect.setAttribute('stroke', COLORS[n.type]);
+  rect.setAttribute('stroke-width','1.2');
+  rect.classList.add('node-rect');
+  g.appendChild(rect);
+
+  const tx=n.x+n.w/2, ty=n.y+n.h/2;
+  const label=document.createElementNS(svgNS,'text');
+  label.setAttribute('x',tx); label.setAttribute('y',ty-(n.sub?7:0));
+  label.setAttribute('text-anchor','middle');
+  label.setAttribute('dominant-baseline','central');
+  label.setAttribute('font-size','11');
+  label.setAttribute('font-weight','500');
+  label.setAttribute('fill', COLORS[n.type]);
+  label.setAttribute('font-family','var(--font-sans)');
+  label.textContent=n.label;
+  g.appendChild(label);
+
+  if(n.sub){
+    const sub=document.createElementNS(svgNS,'text');
+    sub.setAttribute('x',tx); sub.setAttribute('y',ty+9);
+    sub.setAttribute('text-anchor','middle');
+    sub.setAttribute('dominant-baseline','central');
+    sub.setAttribute('font-size','8');
+    sub.setAttribute('fill', COLORS[n.type]);
+    sub.setAttribute('font-family','var(--font-sans)');
+    sub.setAttribute('opacity','0.75');
+    sub.textContent=n.sub;
+    g.appendChild(sub);
+  }
+
+  g.addEventListener('mouseenter',()=>showTip(n));
+  g.addEventListener('mouseleave',hideTip);
+  g.addEventListener('click',()=>showTip(n, true));
+
+  nodesLayer.appendChild(g);
+});
+
+// Crossroads markers
+const crossroads = [
+  {x:155,y:168, label:'RTK↔PI3K'},
+  {x:175,y:445, label:'Akt↔Apoptose'},
+  {x:555,y:445, label:'PKC↔Raf'},
+];
+crossroads.forEach(c=>{
+  const circ=document.createElementNS(svgNS,'circle');
+  circ.setAttribute('cx',c.x); circ.setAttribute('cy',c.y); circ.setAttribute('r','7');
+  circ.setAttribute('fill','none'); circ.setAttribute('stroke','#FF9900');
+  circ.setAttribute('stroke-width','2'); circ.setAttribute('stroke-dasharray','3 2');
+  edgesLayer.appendChild(circ);
+  const t=document.createElementNS(svgNS,'text');
+  t.setAttribute('x',c.x+10); t.setAttribute('y',c.y+4);
+  t.setAttribute('font-size','8'); t.setAttribute('fill','#FF9900');
+  t.setAttribute('font-family','var(--font-sans)');
+  t.textContent='✕ '+c.label;
+  edgesLayer.appendChild(t);
+});
+
+const tip=document.getElementById('tooltip');
+function showTip(n, persist){
+  const acts=n.activates.length?`<div class='acts'><b>Aktiverer:</b> ${n.activates.map(a=>`<span class='act-pill'>${a}</span>`).join('')}</div>`:'';
+  const inhs=n.inhibits.length?`<div class='acts'><b>Hemmer:</b> ${n.inhibits.map(a=>`<span class='inh-pill'>${a}</span>`).join('')}</div>`:'';
+  const typeLabel={receptor:'Reseptor',second:'Second messenger',kinase:'Kinase',tf:'Transkripsjonsfaktor',cell:'Cellesyklus/apoptose',gprotein:'G-protein'}[n.type];
+  tip.innerHTML=`<h4>${n.label} <span style='font-weight:400;font-size:11px;color:var(--color-text-secondary)'>— ${typeLabel}</span></h4><div class='def'>${n.def}</div><div style='margin-bottom:4px'><b style='font-size:11px'>Funksjon:</b> <span style='font-size:11px;color:var(--color-text-secondary)'>${n.fn}</span></div>${acts}${inhs}`;
+  tip.style.display='block';
+}
+function hideTip(){ tip.style.display='none'; }
+
+// Filter buttons
+document.querySelectorAll('.filter-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    const f=btn.dataset.filter;
+    document.querySelectorAll('.node-g').forEach(g=>{
+      const pw=g.dataset.pathway||'';
+      g.classList.toggle('dim', f!=='all' && !pw.includes(f));
+    });
+    document.querySelectorAll('.edge').forEach(e=>{
+      const pw=e.dataset.pathway||'';
+      e.classList.toggle('dim', f!=='all' && !pw.includes(f));
+    });
+  });
+});
+
+// Pan & zoom
+const wrap=document.getElementById('canvas-wrap');
+const svg=document.getElementById('svg-canvas');
+let scale=0.72, tx=0, ty=0, dragging=false, startX, startY, startTX, startTY;
+function applyTransform(){ svg.style.transform=`translate(${tx}px,${ty}px) scale(${scale})`; }
+applyTransform();
+wrap.addEventListener('mousedown',e=>{
+  dragging=true; startX=e.clientX; startY=e.clientY; startTX=tx; startTY=ty;
+  wrap.classList.add('dragging');
+});
+window.addEventListener('mousemove',e=>{
+  if(!dragging) return;
+  tx=startTX+(e.clientX-startX); ty=startTY+(e.clientY-startY); applyTransform();
+});
+window.addEventListener('mouseup',()=>{ dragging=false; wrap.classList.remove('dragging'); });
+wrap.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const factor=e.deltaY<0?1.1:0.9;
+  scale=Math.max(0.3,Math.min(2.5,scale*factor)); applyTransform();
+},{passive:false});
+wrap.addEventListener('touchstart',e=>{
+  if(e.touches.length===1){
+    dragging=true; startX=e.touches[0].clientX; startY=e.touches[0].clientY; startTX=tx; startTY=ty;
+  }
+},{passive:true});
+wrap.addEventListener('touchmove',e=>{
+  if(dragging&&e.touches.length===1){
+    tx=startTX+(e.touches[0].clientX-startX); ty=startTY+(e.touches[0].clientY-startY); applyTransform();
+  }
+},{passive:true});
+wrap.addEventListener('touchend',()=>dragging=false);
+
+function zoom(f){ scale=Math.max(0.3,Math.min(2.5,scale*f)); applyTransform(); }
+function resetView(){ scale=0.72; tx=0; ty=0; applyTransform(); }
+</script>
